@@ -339,6 +339,26 @@ textarea:focus {
   background: var(--blue-dark);
 }
 
+.primary-button:disabled {
+  cursor: progress;
+  opacity: 0.72;
+}
+
+.extract-status {
+  min-height: 20px;
+  margin: 10px 18px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.extract-status.error {
+  color: var(--red);
+}
+
+.extract-status.fallback {
+  color: var(--amber);
+}
+
 .detail-header {
   align-items: center;
 }
