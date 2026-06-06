@@ -4,7 +4,14 @@ const state = {
   meetings: loadMeetings(),
   selectedMeetingId: null,
   activeView: "workspace",
-  activeTab: "notes"
+  activeTab: "notes",
+  memory: {
+    provider: "local",
+    indexedCount: 0,
+    status: "Memory not indexed",
+    searchRequestId: 0,
+    indexing: false
+  }
 };
 
 const els = {
@@ -26,7 +33,9 @@ const els = {
   graphCanvas: document.querySelector("#graphCanvas"),
   searchInput: document.querySelector("#searchInput"),
   typeFilter: document.querySelector("#typeFilter"),
-  searchResults: document.querySelector("#searchResults")
+  searchResults: document.querySelector("#searchResults"),
+  indexMemoryButton: document.querySelector("#indexMemoryButton"),
+  memoryStatus: document.querySelector("#memoryStatus")
 };
 
 function loadMeetings() {
@@ -277,7 +286,7 @@ function radialPoint(index, total, radius, cx, cy) {
   return { x: cx + Math.cos(angle) * radius, y: cy + Math.sin(angle) * radius };
 }
 
-function ingestMeeting(title, transcript) {
+function ingestMeeting(title, transcript, options = {}) {
   const chunks = splitTranscript(transcript);
   const people = extractNames(chunks);
   const topics = extractTopics(chunks);
@@ -307,6 +316,7 @@ function ingestMeeting(title, transcript) {
   state.selectedMeetingId = meeting.id;
   saveMeetings();
   render();
+  if (options.autoIndex !== false) indexMemory("Indexing new meeting...");
 }
 
 function currentMeeting() {
@@ -320,6 +330,7 @@ function render() {
   renderViews();
   renderMeetingDetail();
   renderGraph();
+  renderMemoryStatus();
   renderSearch();
 }
 
@@ -527,51 +538,185 @@ function shortLabel(label) {
   return label.length > 20 ? `${label.slice(0, 18)}...` : label;
 }
 
+async function indexMemory(statusText = "Indexing memory...") {
+  if (!state.meetings.length) {
+    state.memory.status = "Load or create a meeting first.";
+    renderMemoryStatus();
+    return;
+  }
+  state.memory.indexing = true;
+  state.memory.status = statusText;
+  renderMemoryStatus();
+  try {
+    const response = await fetch("/api/memory/index", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ meetings: state.meetings })
+    });
+    if (!response.ok) throw new Error(`Memory index failed with ${response.status}`);
+    const payload = await response.json();
+    state.memory.provider = payload.provider || "local";
+    state.memory.indexedCount = payload.indexed_count || 0;
+    state.memory.status = payload.message || `Indexed ${state.memory.indexedCount} memory docs.`;
+  } catch (error) {
+    const docs = buildMemoryDocs();
+    state.memory.provider = "local";
+    state.memory.indexedCount = docs.length;
+    state.memory.status = `Endpoint unavailable; browser local fallback has ${docs.length} docs.`;
+  } finally {
+    state.memory.indexing = false;
+    renderMemoryStatus();
+    renderSearch();
+  }
+}
+
+function renderMemoryStatus() {
+  if (!els.memoryStatus || !els.indexMemoryButton) return;
+  const provider = state.memory.provider === "pinecone" ? "Pinecone" : "Local fallback";
+  els.memoryStatus.textContent = `${provider} · ${state.memory.status}`;
+  els.indexMemoryButton.disabled = state.memory.indexing || !state.meetings.length;
+  els.indexMemoryButton.textContent = state.memory.indexing ? "Indexing..." : "Index Memory";
+}
+
 function renderSearch() {
   const query = els.searchInput.value.trim().toLowerCase();
   const type = els.typeFilter.value;
-  const docs = buildMemoryDocs();
-  const filtered = docs
-    .map((doc) => ({ ...doc, score: scoreDoc(doc, query) }))
-    .filter((doc) => (type === "all" || doc.type === type) && (!query || doc.score > 0))
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 20);
   if (!state.meetings.length) {
     els.searchResults.innerHTML = document.querySelector("#emptyStateTemplate").innerHTML;
     return;
   }
-  if (!filtered.length) {
-    els.searchResults.innerHTML = `<div class="empty-state"><h4>No matches</h4><p>Try a topic, owner, decision, or blocker.</p></div>`;
+  const requestId = ++state.memory.searchRequestId;
+  els.searchResults.innerHTML = `<div class="empty-state compact-state"><h4>Searching memory</h4><p>Retrieving relevant context...</p></div>`;
+  searchMemory(query, type, requestId);
+}
+
+async function searchMemory(query, type, requestId) {
+  try {
+    const response = await fetch("/api/memory/search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query, entity_type: type, meetings: state.meetings, topK: 20 })
+    });
+    if (!response.ok) throw new Error(`Memory search failed with ${response.status}`);
+    const payload = await response.json();
+    if (requestId !== state.memory.searchRequestId) return;
+    state.memory.provider = payload.provider || "local";
+    state.memory.status = payload.message || `${payload.count || 0} results served by ${humanProvider(state.memory.provider)}.`;
+    renderMemoryStatus();
+    renderSearchResults(payload.results || [], payload.provider || "local");
+  } catch (error) {
+    if (requestId !== state.memory.searchRequestId) return;
+    const results = localSearch(query, type, 20);
+    state.memory.provider = "local";
+    state.memory.status = "Endpoint unavailable; searched browser local fallback.";
+    renderMemoryStatus();
+    renderSearchResults(results, "local");
+  }
+}
+
+function renderSearchResults(results, provider) {
+  if (!results.length) {
+    els.searchResults.innerHTML = `<div class="empty-state"><h4>No matches</h4><p>Try a topic, owner, decision, blocker, or transcript term.</p></div>`;
     return;
   }
-  els.searchResults.innerHTML = filtered
-    .map(
-      (doc) => `<article class="result-card">
-        <strong>${escapeHtml(doc.title)}</strong>
-        <p>${escapeHtml(doc.text)}</p>
-        <span class="chip">${escapeHtml(doc.type)} · ${escapeHtml(doc.meetingTitle)}</span>
-      </article>`
-    )
+  els.searchResults.innerHTML = results
+    .map((doc) => {
+      const metadata = doc.metadata || {};
+      return `<article class="result-card">
+        <div class="result-heading">
+          <strong>${escapeHtml(doc.title || metadata.entity_title || "Memory")}</strong>
+          <span class="score-pill">${formatScore(doc.score)}</span>
+        </div>
+        <p>${escapeHtml(doc.text || "")}</p>
+        <div class="chip-row">
+          <span class="chip">${escapeHtml(humanType(metadata.entity_type || doc.type))}</span>
+          <span class="chip">${escapeHtml(metadata.meeting_title || doc.meetingTitle || "Meeting")}</span>
+          <span class="chip">${escapeHtml(humanProvider(provider))}</span>
+        </div>
+      </article>`;
+    })
     .join("");
 }
 
 function buildMemoryDocs() {
-  return state.meetings.flatMap((meeting) => [
-    { type: "summary", title: "Summary", text: meeting.summary, meetingTitle: meeting.title },
-    ...meeting.decisions.map((item) => ({ type: "decision", title: item.title, text: item.rationale, meetingTitle: meeting.title })),
-    ...meeting.actions.map((item) => ({ type: "action", title: item.title, text: `${item.ownerName} · ${item.dueDateText}`, meetingTitle: meeting.title })),
-    ...meeting.topics.map((item) => ({ type: "topic", title: item.name, text: meeting.summary, meetingTitle: meeting.title })),
-    ...meeting.chunks.map((item) => ({ type: "chunk", title: item.speaker, text: item.text, meetingTitle: meeting.title }))
-  ]);
+  return state.meetings.flatMap((meeting) => {
+    const base = {
+      meeting_id: meeting.id,
+      meeting_title: meeting.title,
+      created_at: meeting.createdAt
+    };
+    const docs = [
+      memoryDoc("summary", "Summary", meeting.summary, base, "Summary", (meeting.people || []).map((person) => person.name)),
+      ...meeting.decisions.map((item) => memoryDoc("decision", item.title, `${item.rationale} ${item.source || ""}`, base, item.title)),
+      ...meeting.actions.map((item) => memoryDoc("action_item", item.title, `${item.ownerName} ${item.dueDateText} ${item.title}`, base, item.title, [item.ownerName])),
+      ...meeting.topics.map((item) => memoryDoc("topic_card", item.name, `${item.name} ${meeting.summary}`, base, item.name)),
+      ...meeting.blockers.map((item) => memoryDoc("blocker_card", item.title || "Blocker", `${item.text} ${item.severity}`, base, item.text)),
+      ...meeting.chunks.map((item) => memoryDoc("transcript_chunk", `${item.speaker} chunk`, item.text, base, item.speaker, item.speaker === "Unknown" ? [] : [item.speaker]))
+    ];
+    if (meeting.diagram) docs.push(memoryDoc("diagram_caption", meeting.diagram.title, diagramText(meeting), base, meeting.diagram.title));
+    return docs.filter((doc) => doc.text);
+  });
+}
+
+function memoryDoc(type, title, text, base, entityName, owners = []) {
+  return {
+    type,
+    title,
+    text: String(text || "").trim(),
+    metadata: {
+      ...base,
+      entity_type: type,
+      entity_name: entityName || title,
+      entity_title: title,
+      owners,
+      created_at: base.created_at
+    }
+  };
+}
+
+function diagramText(meeting) {
+  const nodeLabels = (meeting.diagram.nodes || []).map((node) => node.label).slice(0, 8).join(", ");
+  const annotations = (meeting.diagram.annotations || []).map((annotation) => annotation.text).join(" ");
+  return [meeting.diagram.title, meeting.diagramIntent.reason, nodeLabels, annotations].filter(Boolean).join(". ");
+}
+
+function localSearch(query, type, limit) {
+  return buildMemoryDocs()
+    .map((doc) => ({ ...doc, score: scoreDoc(doc, query) }))
+    .filter((doc) => (type === "all" || doc.type === type) && (!query || doc.score > 0))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit);
 }
 
 function scoreDoc(doc, query) {
   if (!query) return 1;
-  const haystack = `${doc.title} ${doc.text} ${doc.meetingTitle}`.toLowerCase();
+  const haystack = `${doc.title} ${doc.text} ${doc.metadata.meeting_title} ${doc.metadata.owners.join(" ")}`.toLowerCase();
   return query
     .split(/\s+/)
     .filter(Boolean)
     .reduce((score, term) => score + (haystack.includes(term) ? 1 : 0), 0);
+}
+
+function humanType(type) {
+  const labels = {
+    summary: "Summary",
+    decision: "Decision",
+    action_item: "Action item",
+    topic_card: "Topic",
+    blocker_card: "Blocker",
+    diagram_caption: "Diagram",
+    transcript_chunk: "Transcript"
+  };
+  return labels[type] || "Memory";
+}
+
+function humanProvider(provider) {
+  return provider === "pinecone" ? "Pinecone" : "Local fallback";
+}
+
+function formatScore(score) {
+  const numeric = Number(score || 0);
+  return `Score ${numeric >= 10 ? numeric.toFixed(0) : numeric.toFixed(2)}`;
 }
 
 function escapeHtml(value) {
@@ -622,19 +767,23 @@ els.fileInput.addEventListener("change", async () => {
 
 els.loadDemoButton.addEventListener("click", () => {
   state.meetings = [];
-  window.MESH_DEMO_TRANSCRIPTS.forEach((demo) => ingestMeeting(demo.title, demo.transcript));
+  window.MESH_DEMO_TRANSCRIPTS.forEach((demo) => ingestMeeting(demo.title, demo.transcript, { autoIndex: false }));
   state.selectedMeetingId = state.meetings[0]?.id || null;
   saveMeetings();
   render();
+  indexMemory("Indexing demo memory...");
 });
 
 els.clearButton.addEventListener("click", () => {
   state.meetings = [];
   state.selectedMeetingId = null;
+  state.memory.indexedCount = 0;
+  state.memory.status = "Memory not indexed";
   saveMeetings();
   render();
 });
 
+els.indexMemoryButton.addEventListener("click", () => indexMemory());
 els.searchInput.addEventListener("input", renderSearch);
 els.typeFilter.addEventListener("change", renderSearch);
 

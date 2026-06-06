@@ -10,13 +10,13 @@ It turns pasted or uploaded meeting transcripts into:
 - people, projects, topics, questions, and blockers
 - an auto-selected diagram
 - a connected context graph across meetings
-- local semantic-style search
+- Pinecone-ready memory search with reliable local fallback
 
 The current build is intentionally dependency-free so it runs in this repo without package installation. The product seams mirror the intended production stack:
 
 - Gemini structured extraction -> `scripts/app.js` extraction pipeline
 - tldraw renderer -> SVG board renderer
-- Pinecone memory -> local searchable memory index
+- Pinecone memory -> `server.js` memory API with browser/server local fallback
 - Prisma/SQLite canonical store -> localStorage meeting store
 
 ## Run
@@ -33,14 +33,73 @@ http://localhost:4173
 
 You can also open `index.html` directly in a browser.
 
+## Pinecone Memory Setup
+
+Mesh runs without credentials. If Pinecone or Gemini credentials are absent, `/api/memory/index` and `/api/memory/search` return the same response shape using local fallback retrieval.
+
+To enable Pinecone vector search, copy `.env.example` to `.env` and fill in:
+
+```bash
+PINECONE_API_KEY=...
+PINECONE_INDEX_NAME=...
+PINECONE_HOST=...
+GEMINI_API_KEY=...
+GEMINI_EMBEDDING_DIMENSIONS=768
+```
+
+`PINECONE_HOST` is optional. If it is omitted, Mesh uses the Pinecone control-plane API to look up the host for `PINECONE_INDEX_NAME`. Gemini embeddings use `gemini-embedding-001` and native `fetch`; no npm packages are required. Set `GEMINI_EMBEDDING_DIMENSIONS` to match the Pinecone index dimension.
+
 ## Demo Flow
 
 1. Open the app.
 2. Click `Load Demo`.
-3. Choose the `Graph` view to see shared context across meetings.
-4. Open a meeting and switch between `Notes` and `Diagram`.
-5. Search for `pricing`, `CRM`, `migration`, or `risk`.
-6. Paste a new transcript and click `Generate Context Map`.
+3. Mesh indexes demo memory automatically. The memory status shows whether Pinecone or local fallback served the request.
+4. Choose the `Graph` view to see shared context across meetings.
+5. Open a meeting and switch between `Notes` and `Diagram`.
+6. Search for `pricing`, `CRM`, `migration`, `risk`, or an owner name.
+7. Paste a new transcript and click `Generate Context Map`.
+
+## Memory API
+
+Index the demo-shaped meeting objects:
+
+```bash
+curl -s http://localhost:4173/api/memory/index \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "meetings": [{
+      "id": "meeting_demo",
+      "title": "Demo Meeting",
+      "createdAt": "2026-06-06T12:00:00.000Z",
+      "summary": "The team discussed pricing, blockers, and next steps.",
+      "chunks": [{"id":"chunk_1","speaker":"Maya","text":"Decision: keep the starter plan at $29."}],
+      "people": [{"name":"Maya"}],
+      "topics": [{"id":"topic_1","name":"Pricing Strategy"}],
+      "decisions": [{"id":"decision_1","title":"Keep starter at $29","rationale":"It keeps the entry point simple."}],
+      "actions": [{"id":"action_1","title":"Draft pricing FAQ","ownerName":"Leo","dueDateText":"Friday"}],
+      "blockers": [{"id":"blocker_1","text":"Migration messaging is unclear.","severity":"high"}],
+      "diagram": {"title":"Pricing Board","nodes":[],"annotations":[]},
+      "diagramIntent": {"reason":"The discussion compares packaging options."}
+    }]
+  }' | json_pp
+```
+
+Search indexed memory:
+
+```bash
+curl -s http://localhost:4173/api/memory/search \
+  -H 'Content-Type: application/json' \
+  -d '{"query":"pricing blocker","entity_type":"all","topK":5}' | json_pp
+```
+
+Force no-key fallback testing by running without `.env`:
+
+```bash
+mv .env .env.local-test 2>/dev/null || true
+/Users/nicky/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node server.js
+```
+
+Then use `Load Demo`, `Index Memory`, and Search. Responses should show `"provider": "local"` and `"fallback": true`.
 
 ## Production Upgrade Path
 
@@ -51,6 +110,6 @@ Next upgrade steps:
 1. Replace heuristic extraction with Gemini structured JSON outputs.
 2. Persist canonical objects in Prisma + SQLite/Postgres.
 3. Replace the SVG board with tldraw shapes and bindings.
-4. Index transcript chunks, decisions, and entity cards in Pinecone.
+4. Expand Pinecone memory with richer meeting/entity schemas and long-lived namespace management.
 5. Add LangGraph workers for extraction, diagram planning, KG updates, retrieval, and follow-up drafting.
 6. Add Zoom RTMS as the live transcript ingestion path.
