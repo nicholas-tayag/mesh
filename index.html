@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mesh - Visual Meeting Intelligence</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="brand">
+          <div class="brand-mark">M</div>
+          <div>
+            <h1>Mesh</h1>
+            <p>Connected meeting memory</p>
+          </div>
+        </div>
+        <nav class="nav" aria-label="Primary">
+          <button class="nav-item active" data-view="workspace">Workspace</button>
+          <button class="nav-item" data-view="graph">Graph</button>
+          <button class="nav-item" data-view="search">Search</button>
+        </nav>
+        <div class="sidebar-section">
+          <div class="section-title">Meetings</div>
+          <div id="meetingList" class="meeting-list"></div>
+        </div>
+        <div class="sidebar-actions">
+          <button id="loadDemoButton" class="secondary-button">Load Demo</button>
+          <button id="clearButton" class="ghost-button">Clear Local Data</button>
+        </div>
+      </aside>
+
+      <main class="main">
+        <section class="topbar">
+          <div>
+            <p class="eyebrow">Visual meeting intelligence</p>
+            <h2 id="pageTitle">Context Map Workspace</h2>
+          </div>
+          <div class="status-strip">
+            <span id="meetingCount">0 meetings</span>
+            <span id="entityCount">0 entities</span>
+          </div>
+        </section>
+
+        <section id="workspaceView" class="view active">
+          <div class="split">
+            <section class="panel composer">
+              <div class="panel-header">
+                <div>
+                  <h3>New Meeting</h3>
+                  <p>Paste or upload a transcript. Mesh extracts structure and chooses a useful visual.</p>
+                </div>
+              </div>
+              <label class="field-label" for="meetingTitle">Title</label>
+              <input id="meetingTitle" class="text-input" placeholder="Product sync, CRM migration, launch review..." />
+              <label class="field-label" for="transcriptInput">Transcript</label>
+              <textarea id="transcriptInput" placeholder="Paste a transcript with speakers, decisions, blockers, owners, next steps..."></textarea>
+              <div class="input-row">
+                <label class="file-picker">
+                  <input id="fileInput" type="file" accept=".txt,.md" />
+                  Upload .txt or .md
+                </label>
+                <button id="generateButton" class="primary-button">Generate Context Map</button>
+              </div>
+            </section>
+
+            <section class="panel meeting-detail">
+              <div class="panel-header detail-header">
+                <div>
+                  <h3 id="detailTitle">No meeting selected</h3>
+                  <p id="detailMeta">Load demo data or create a meeting to begin.</p>
+                </div>
+                <div class="segmented">
+                  <button class="segment active" data-tab="notes">Notes</button>
+                  <button class="segment" data-tab="diagram">Diagram</button>
+                  <button class="segment" data-tab="json">JSON</button>
+                </div>
+              </div>
+              <div id="notesTab" class="tab active"></div>
+              <div id="diagramTab" class="tab"></div>
+              <pre id="jsonTab" class="tab json-view"></pre>
+            </section>
+          </div>
+        </section>
+
+        <section id="graphView" class="view">
+          <section class="panel full-panel">
+            <div class="panel-header">
+              <div>
+                <h3>Context Graph</h3>
+                <p>Meetings, people, projects, topics, decisions, blockers, and diagrams as connected memory.</p>
+              </div>
+            </div>
+            <div id="graphCanvas" class="graph-canvas"></div>
+          </section>
+        </section>
+
+        <section id="searchView" class="view">
+          <section class="panel full-panel">
+            <div class="panel-header">
+              <div>
+                <h3>Memory Search</h3>
+                <p>Search across transcript chunks, summaries, decisions, topics, and action items.</p>
+              </div>
+            </div>
+            <div class="search-row">
+              <input id="searchInput" class="text-input" placeholder="Search pricing, CRM, blockers, owners..." />
+              <select id="typeFilter" class="select-input">
+                <option value="all">All types</option>
+                <option value="summary">Summary</option>
+                <option value="decision">Decisions</option>
+                <option value="action">Actions</option>
+                <option value="topic">Topics</option>
+                <option value="chunk">Transcript</option>
+              </select>
+            </div>
+            <div id="searchResults" class="search-results"></div>
+          </section>
+        </section>
+      </main>
+    </div>
+
+    <template id="emptyStateTemplate">
+      <div class="empty-state">
+        <div class="empty-icon">◇</div>
+        <h4>No context yet</h4>
+        <p>Load demo meetings or generate a map from a transcript.</p>
+      </div>
+    </template>
+
+    <script src="scripts/demo-data.js"></script>
+    <script src="scripts/app.js"></script>
+  </body>
+</html>
