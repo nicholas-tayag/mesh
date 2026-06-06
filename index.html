@@ -102,7 +102,11 @@
             <div class="panel-header">
               <div>
                 <h3>Memory Search</h3>
-                <p>Search across transcript chunks, summaries, decisions, topics, and action items.</p>
+                <p>Search across transcript chunks, summaries, decisions, actions, topics, blockers, and diagrams.</p>
+              </div>
+              <div class="memory-actions">
+                <button id="indexMemoryButton" class="secondary-outline-button">Index Memory</button>
+                <span id="memoryStatus" class="memory-status">Memory not indexed</span>
               </div>
             </div>
             <div class="search-row">
@@ -111,9 +115,11 @@
                 <option value="all">All types</option>
                 <option value="summary">Summary</option>
                 <option value="decision">Decisions</option>
-                <option value="action">Actions</option>
-                <option value="topic">Topics</option>
-                <option value="chunk">Transcript</option>
+                <option value="action_item">Actions</option>
+                <option value="topic_card">Topics</option>
+                <option value="blocker_card">Blockers</option>
+                <option value="diagram_caption">Diagrams</option>
+                <option value="transcript_chunk">Transcript</option>
               </select>
             </div>
             <div id="searchResults" class="search-results"></div>

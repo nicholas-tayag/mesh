@@ -98,6 +98,7 @@ button {
 .ghost-button,
 .secondary-button,
 .primary-button,
+.secondary-outline-button,
 .segment,
 .file-picker {
   border: 1px solid transparent;
@@ -165,6 +166,19 @@ button {
   background: #e7f55f;
   color: #172026;
   font-weight: 800;
+}
+
+.secondary-outline-button {
+  background: #fff;
+  color: var(--blue);
+  border-color: #b9c8ff;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.secondary-outline-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .ghost-button {
@@ -258,6 +272,22 @@ button {
   margin: 5px 0 0;
   color: var(--muted);
   font-size: 14px;
+}
+
+.memory-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.memory-status {
+  max-width: 360px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: right;
 }
 
 .composer {
@@ -507,6 +537,26 @@ textarea:focus {
   color: var(--ink);
 }
 
+.result-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.score-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: #e9f8fa;
+  color: var(--teal);
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
 .result-card p {
   margin: 0;
   color: var(--muted);
@@ -519,6 +569,10 @@ textarea:focus {
   min-height: 330px;
   color: var(--muted);
   text-align: center;
+}
+
+.compact-state {
+  min-height: 170px;
 }
 
 .empty-icon {
@@ -559,6 +613,16 @@ textarea:focus {
   .search-row {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .memory-actions {
+    align-items: stretch;
+    justify-content: flex-start;
+  }
+
+  .memory-status {
+    max-width: none;
+    text-align: left;
   }
 
   .card-grid {
