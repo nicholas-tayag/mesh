@@ -11,6 +11,7 @@ It turns pasted or uploaded meeting transcripts into:
 - an auto-selected diagram
 - a connected context graph across meetings
 - local semantic-style search
+- grounded voice/Q&A with cited meeting context
 
 The current build is intentionally dependency-free so it runs in this repo without package installation. The product seams mirror the intended production stack:
 
@@ -18,6 +19,7 @@ The current build is intentionally dependency-free so it runs in this repo witho
 - tldraw renderer -> SVG board renderer
 - Pinecone memory -> local searchable memory index
 - Prisma/SQLite canonical store -> localStorage meeting store
+- Gemini grounded answers -> `/api/ask` with deterministic local retrieval fallback
 
 ## Run
 
@@ -33,14 +35,37 @@ http://localhost:4173
 
 You can also open `index.html` directly in a browser.
 
+## Gemini Ask Setup
+
+The Ask panel works without credentials. With no `GEMINI_API_KEY`, `/api/ask` uses deterministic local retrieval over meeting summaries, decisions, actions, blockers, and transcript chunks, then returns cited source cards.
+
+To try Gemini-grounded answering, set an API key before starting the server:
+
+```bash
+GEMINI_API_KEY=your_key_here /Users/nicky/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node server.js
+```
+
+Optional:
+
+```bash
+GEMINI_MODEL=gemini-2.5-flash
+```
+
+Browser speech synthesis is the reliable TTS path. Push-to-talk uses the browser Web Speech recognition API when available; typed questions remain the primary path in every browser.
+
 ## Demo Flow
 
 1. Open the app.
 2. Click `Load Demo`.
 3. Choose the `Graph` view to see shared context across meetings.
 4. Open a meeting and switch between `Notes` and `Diagram`.
-5. Search for `pricing`, `CRM`, `migration`, or `risk`.
-6. Paste a new transcript and click `Generate Context Map`.
+5. Open `Search` and ask:
+   - `What decisions did we make?`
+   - `Who owns the CRM migration task?`
+   - `What changed since pricing?`
+6. Use `Speak Answer` to read the cited answer aloud, or hold `Hold to Talk` if speech recognition is available.
+7. Search for `pricing`, `CRM`, `migration`, or `risk`.
+8. Paste a new transcript and click `Generate Context Map`.
 
 ## Production Upgrade Path
 

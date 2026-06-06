@@ -4,7 +4,15 @@ const state = {
   meetings: loadMeetings(),
   selectedMeetingId: null,
   activeView: "workspace",
-  activeTab: "notes"
+  activeTab: "notes",
+  ask: {
+    answer: "",
+    contextItems: [],
+    usedModel: "",
+    fallback: false,
+    status: "",
+    listening: false
+  }
 };
 
 const els = {
@@ -24,10 +32,21 @@ const els = {
   diagramTab: document.querySelector("#diagramTab"),
   jsonTab: document.querySelector("#jsonTab"),
   graphCanvas: document.querySelector("#graphCanvas"),
+  askInput: document.querySelector("#askInput"),
+  askButton: document.querySelector("#askButton"),
+  listenButton: document.querySelector("#listenButton"),
+  speakButton: document.querySelector("#speakButton"),
+  stopSpeakButton: document.querySelector("#stopSpeakButton"),
+  askStatus: document.querySelector("#askStatus"),
+  askAnswer: document.querySelector("#askAnswer"),
+  askCitations: document.querySelector("#askCitations"),
   searchInput: document.querySelector("#searchInput"),
   typeFilter: document.querySelector("#typeFilter"),
   searchResults: document.querySelector("#searchResults")
 };
+
+const SpeechRecognitionApi = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+let recognition = null;
 
 function loadMeetings() {
   try {
@@ -124,10 +143,10 @@ function extractDecisions(chunks) {
 
 function extractActions(chunks) {
   return chunks
-    .filter((chunk) => /action item|owner|owns|due|by (monday|tuesday|wednesday|thursday|friday|saturday|sunday)/i.test(chunk.text))
+    .filter((chunk) => /action item|\b[A-Z][a-z]+\s+owns\b|\bOwner\s+[A-Z][a-z]+\b|\bdue\b|\bby (monday|tuesday|wednesday|thursday|friday|saturday|sunday)/i.test(chunk.text))
     .map((chunk) => {
       const owner = chunk.text.match(/\b([A-Z][a-z]+)\s+owns\b/)?.[1] || chunk.text.match(/\bOwner\s+([A-Z][a-z]+)\b/i)?.[1] || "Unassigned";
-      const due = chunk.text.match(/\b(?:due|by)\s+([^.,]+)$/i)?.[1] || "No due date";
+      const due = chunk.text.match(/\b(?:due|by)\s+([^.,]+)[.,]?$/i)?.[1] || "No due date";
       return {
         id: uid("action"),
         title: sentenceCase(chunk.text.replace(/^Action item:\s*/i, "")),
@@ -320,6 +339,7 @@ function render() {
   renderViews();
   renderMeetingDetail();
   renderGraph();
+  renderAsk();
   renderSearch();
 }
 
@@ -546,7 +566,7 @@ function renderSearch() {
   }
   els.searchResults.innerHTML = filtered
     .map(
-      (doc) => `<article class="result-card">
+      (doc) => `<article class="result-card" data-meeting-id="${escapeHtml(doc.meetingId || "")}">
         <strong>${escapeHtml(doc.title)}</strong>
         <p>${escapeHtml(doc.text)}</p>
         <span class="chip">${escapeHtml(doc.type)} · ${escapeHtml(doc.meetingTitle)}</span>
@@ -557,12 +577,187 @@ function renderSearch() {
 
 function buildMemoryDocs() {
   return state.meetings.flatMap((meeting) => [
-    { type: "summary", title: "Summary", text: meeting.summary, meetingTitle: meeting.title },
-    ...meeting.decisions.map((item) => ({ type: "decision", title: item.title, text: item.rationale, meetingTitle: meeting.title })),
-    ...meeting.actions.map((item) => ({ type: "action", title: item.title, text: `${item.ownerName} · ${item.dueDateText}`, meetingTitle: meeting.title })),
-    ...meeting.topics.map((item) => ({ type: "topic", title: item.name, text: meeting.summary, meetingTitle: meeting.title })),
-    ...meeting.chunks.map((item) => ({ type: "chunk", title: item.speaker, text: item.text, meetingTitle: meeting.title }))
+    { type: "summary", title: "Summary", text: meeting.summary, meetingId: meeting.id, meetingTitle: meeting.title },
+    ...meeting.decisions.map((item) => ({ type: "decision", title: item.title, text: item.rationale, meetingId: meeting.id, meetingTitle: meeting.title })),
+    ...meeting.actions.map((item) => ({ type: "action", title: item.title, text: `${item.ownerName} · ${item.dueDateText}`, meetingId: meeting.id, meetingTitle: meeting.title })),
+    ...meeting.blockers.map((item) => ({ type: "blocker", title: item.severity, text: item.text, meetingId: meeting.id, meetingTitle: meeting.title })),
+    ...meeting.topics.map((item) => ({ type: "topic", title: item.name, text: meeting.summary, meetingId: meeting.id, meetingTitle: meeting.title })),
+    ...meeting.chunks.map((item) => ({ type: "chunk", title: item.speaker, text: item.text, meetingId: meeting.id, meetingTitle: meeting.title }))
   ]);
+}
+
+function renderAsk() {
+  els.askStatus.textContent = state.ask.status;
+  els.askButton.disabled = state.ask.status === "Asking...";
+  els.speakButton.disabled = !state.ask.answer || !("speechSynthesis" in window);
+  els.stopSpeakButton.disabled = !("speechSynthesis" in window);
+
+  if (!SpeechRecognitionApi) {
+    els.listenButton.disabled = true;
+    els.listenButton.textContent = "Typed Only";
+    els.listenButton.title = "Speech recognition is not available in this browser.";
+  } else {
+    els.listenButton.disabled = false;
+    els.listenButton.textContent = state.ask.listening ? "Listening..." : "Hold to Talk";
+    els.listenButton.classList.toggle("active", state.ask.listening);
+  }
+
+  if (!state.ask.answer) {
+    els.askAnswer.innerHTML = `<p class="muted-line">Ask a question about loaded meetings. Typed input works everywhere; voice input appears when the browser supports it.</p>`;
+    els.askCitations.innerHTML = "";
+    return;
+  }
+
+  const mode = state.ask.fallback ? "Local retrieval" : state.ask.usedModel;
+  els.askAnswer.innerHTML = `
+    <div class="answer-meta">
+      <span class="chip">${escapeHtml(mode)}</span>
+      ${state.ask.fallback ? `<span class="chip">demo-safe fallback</span>` : `<span class="chip">Gemini grounded</span>`}
+    </div>
+    <p>${linkCitationNumbers(escapeHtml(state.ask.answer))}</p>
+  `;
+  els.askCitations.innerHTML = state.ask.contextItems.length
+    ? state.ask.contextItems
+        .map(
+          (item, index) => `<article class="citation-card" data-meeting-id="${escapeHtml(item.meetingId || "")}">
+            <div id="citation-${index + 1}" class="citation-index">[${index + 1}]</div>
+            <div>
+              <strong>${escapeHtml(item.title)}</strong>
+              <p>${escapeHtml(item.text)}</p>
+              <span class="chip">${escapeHtml(item.type)} · ${escapeHtml(item.meetingTitle || "Meeting context")}</span>
+            </div>
+          </article>`
+        )
+        .join("")
+    : "";
+}
+
+function linkCitationNumbers(answer) {
+  return answer.replace(/\[(\d+)\]/g, '<a href="#citation-$1" class="citation-link">[$1]</a>');
+}
+
+function buildAskContext() {
+  return {
+    meetings: state.meetings.map((meeting) => ({
+      id: meeting.id,
+      title: meeting.title,
+      createdAt: meeting.createdAt,
+      summary: meeting.summary,
+      decisions: meeting.decisions.map((item) => ({
+        id: item.id,
+        title: item.title,
+        rationale: item.rationale,
+        source: item.source
+      })),
+      actions: meeting.actions.map((item) => ({
+        id: item.id,
+        title: item.title,
+        ownerName: item.ownerName,
+        dueDateText: item.dueDateText,
+        status: item.status
+      })),
+      blockers: meeting.blockers.map((item) => ({
+        id: item.id,
+        text: item.text,
+        severity: item.severity
+      })),
+      chunks: meeting.chunks.slice(0, 40).map((item) => ({
+        id: item.id,
+        index: item.index,
+        speaker: item.speaker,
+        text: item.text
+      }))
+    }))
+  };
+}
+
+async function askMesh() {
+  const question = els.askInput.value.trim();
+  if (!question) {
+    els.askInput.focus();
+    state.ask.status = "Enter a question.";
+    renderAsk();
+    return;
+  }
+  if (!state.meetings.length) {
+    state.ask.status = "Load or create a meeting first.";
+    state.ask.answer = "";
+    state.ask.contextItems = [];
+    renderAsk();
+    return;
+  }
+
+  state.ask.status = "Asking...";
+  renderAsk();
+  try {
+    const response = await fetch("/api/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question, context: buildAskContext() })
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Ask request failed.");
+    state.ask.answer = result.answer || "Mesh did not return an answer.";
+    state.ask.contextItems = Array.isArray(result.contextItems) ? result.contextItems : [];
+    state.ask.usedModel = result.usedModel || "local-retrieval";
+    state.ask.fallback = Boolean(result.fallback);
+    state.ask.status = result.fallback ? "Answered from local Mesh memory." : "Answered with Gemini.";
+  } catch (error) {
+    state.ask.answer = "Mesh could not answer right now. The local meeting memory is still available through Search.";
+    state.ask.contextItems = [];
+    state.ask.usedModel = "local-retrieval";
+    state.ask.fallback = true;
+    state.ask.status = error.message;
+  }
+  renderAsk();
+}
+
+function speakAnswer() {
+  if (!state.ask.answer || !("speechSynthesis" in window)) return;
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(state.ask.answer.replace(/\[\d+\]/g, ""));
+  utterance.rate = 0.98;
+  utterance.pitch = 1;
+  window.speechSynthesis.speak(utterance);
+}
+
+function startRecognition() {
+  if (!SpeechRecognitionApi || state.ask.listening) return;
+  recognition = new SpeechRecognitionApi();
+  recognition.lang = navigator.language || "en-US";
+  recognition.interimResults = false;
+  recognition.continuous = false;
+  recognition.onresult = (event) => {
+    const transcript = [...event.results].map((result) => result[0]?.transcript || "").join(" ").trim();
+    if (transcript) {
+      els.askInput.value = `${els.askInput.value.trim()} ${transcript}`.trim();
+    }
+  };
+  recognition.onerror = (event) => {
+    state.ask.status = event.error === "not-allowed" ? "Microphone permission was not granted." : "Voice input stopped.";
+    state.ask.listening = false;
+    renderAsk();
+  };
+  recognition.onend = () => {
+    state.ask.listening = false;
+    if (state.ask.status === "Listening...") state.ask.status = "";
+    renderAsk();
+  };
+  state.ask.listening = true;
+  state.ask.status = "Listening...";
+  renderAsk();
+  try {
+    recognition.start();
+  } catch {
+    state.ask.listening = false;
+    state.ask.status = "Voice input could not start.";
+    renderAsk();
+  }
+}
+
+function stopRecognition() {
+  if (!recognition) return;
+  recognition.stop();
 }
 
 function scoreDoc(doc, query) {
@@ -590,7 +785,7 @@ document.addEventListener("click", (event) => {
     render();
   }
   const meetingButton = event.target.closest("[data-meeting-id]");
-  if (meetingButton) {
+  if (meetingButton?.dataset.meetingId) {
     state.selectedMeetingId = meetingButton.dataset.meetingId;
     state.activeView = "workspace";
     render();
@@ -637,5 +832,20 @@ els.clearButton.addEventListener("click", () => {
 
 els.searchInput.addEventListener("input", renderSearch);
 els.typeFilter.addEventListener("change", renderSearch);
+els.askButton.addEventListener("click", askMesh);
+els.askInput.addEventListener("keydown", (event) => {
+  if ((event.metaKey || event.ctrlKey) && event.key === "Enter") askMesh();
+});
+els.speakButton.addEventListener("click", speakAnswer);
+els.stopSpeakButton.addEventListener("click", () => {
+  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+});
+els.listenButton.addEventListener("pointerdown", (event) => {
+  event.preventDefault();
+  startRecognition();
+});
+["pointerup", "pointerleave", "pointercancel"].forEach((eventName) => {
+  els.listenButton.addEventListener(eventName, stopRecognition);
+});
 
 render();

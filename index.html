@@ -104,6 +104,25 @@
                 <p>Search across transcript chunks, summaries, decisions, topics, and action items.</p>
               </div>
             </div>
+            <section class="ask-panel" aria-labelledby="askTitle">
+              <div class="ask-copy">
+                <h4 id="askTitle">Ask Mesh</h4>
+                <p>Answers stay grounded in loaded meeting memory and cite the source cards used.</p>
+              </div>
+              <div class="ask-controls">
+                <label class="field-label compact-label" for="askInput">Question</label>
+                <textarea id="askInput" class="ask-input" rows="3" placeholder="What decisions did we make?"></textarea>
+                <div class="voice-row">
+                  <button id="askButton" class="primary-button">Ask</button>
+                  <button id="listenButton" class="secondary-outline-button" type="button">Hold to Talk</button>
+                  <button id="speakButton" class="secondary-outline-button" type="button">Speak Answer</button>
+                  <button id="stopSpeakButton" class="ghost-light-button" type="button">Stop</button>
+                  <span id="askStatus" class="ask-status" role="status"></span>
+                </div>
+              </div>
+              <div id="askAnswer" class="ask-answer" aria-live="polite"></div>
+              <div id="askCitations" class="citation-grid"></div>
+            </section>
             <div class="search-row">
               <input id="searchInput" class="text-input" placeholder="Search pricing, CRM, blockers, owners..." />
               <select id="typeFilter" class="select-input">
@@ -111,6 +130,7 @@
                 <option value="summary">Summary</option>
                 <option value="decision">Decisions</option>
                 <option value="action">Actions</option>
+                <option value="blocker">Blockers</option>
                 <option value="topic">Topics</option>
                 <option value="chunk">Transcript</option>
               </select>
