@@ -20,6 +20,7 @@
           <button class="nav-item active" data-view="workspace">Workspace</button>
           <button class="nav-item" data-view="graph">Graph</button>
           <button class="nav-item" data-view="search">Search</button>
+          <button class="nav-item" data-view="live">Live</button>
         </nav>
         <div class="sidebar-section">
           <div class="section-title">Meetings</div>
@@ -124,6 +125,42 @@
             </div>
             <div id="searchResults" class="search-results"></div>
           </section>
+        </section>
+
+        <section id="liveView" class="view">
+          <div class="split live-split">
+            <section class="panel live-control-panel">
+              <div class="panel-header">
+                <div>
+                  <h3>Live Conversation</h3>
+                  <p>Listen with the browser microphone, log speech as a meeting, and ask Gemini to keep the structure current.</p>
+                </div>
+              </div>
+              <label class="field-label" for="liveTitle">Session Title</label>
+              <input id="liveTitle" class="text-input" value="Live Conversation" />
+              <div class="live-actions">
+                <button id="startLiveButton" class="primary-button">Start Listening</button>
+                <button id="stopLiveButton" class="ghost-light-button" disabled>Stop</button>
+                <button id="saveLiveButton" class="secondary-outline-button" disabled>Save Meeting</button>
+              </div>
+              <p id="liveStatus" class="extract-status" aria-live="polite">Ready to listen.</p>
+              <div id="liveTranscript" class="live-transcript"></div>
+            </section>
+
+            <section class="panel live-insights-panel">
+              <div class="panel-header detail-header">
+                <div>
+                  <h3>Live Structure</h3>
+                  <p id="liveMeta">No speech captured yet.</p>
+                </div>
+                <div class="live-actions compact">
+                  <button id="speakLiveButton" class="secondary-outline-button" disabled>Gemini Recap</button>
+                  <button id="stopAudioButton" class="ghost-light-button" disabled>Stop Audio</button>
+                </div>
+              </div>
+              <div id="liveInsights" class="tab active"></div>
+            </section>
+          </div>
         </section>
       </main>
     </div>

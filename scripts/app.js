@@ -11,6 +11,16 @@ const state = {
     status: "Memory not indexed",
     searchRequestId: 0,
     indexing: false
+  },
+  live: {
+    listening: false,
+    status: "Ready to listen.",
+    segments: [],
+    meeting: null,
+    extraction: null,
+    syncRequestId: 0,
+    recognition: null,
+    audio: null
   }
 };
 
@@ -36,7 +46,17 @@ const els = {
   typeFilter: document.querySelector("#typeFilter"),
   searchResults: document.querySelector("#searchResults"),
   indexMemoryButton: document.querySelector("#indexMemoryButton"),
-  memoryStatus: document.querySelector("#memoryStatus")
+  memoryStatus: document.querySelector("#memoryStatus"),
+  liveTitle: document.querySelector("#liveTitle"),
+  startLiveButton: document.querySelector("#startLiveButton"),
+  stopLiveButton: document.querySelector("#stopLiveButton"),
+  saveLiveButton: document.querySelector("#saveLiveButton"),
+  speakLiveButton: document.querySelector("#speakLiveButton"),
+  stopAudioButton: document.querySelector("#stopAudioButton"),
+  liveStatus: document.querySelector("#liveStatus"),
+  liveTranscript: document.querySelector("#liveTranscript"),
+  liveInsights: document.querySelector("#liveInsights"),
+  liveMeta: document.querySelector("#liveMeta")
 };
 
 function loadMeetings() {
@@ -361,6 +381,7 @@ function render() {
   renderGraph();
   renderMemoryStatus();
   renderSearch();
+  renderLive();
 }
 
 function renderCounts() {
@@ -390,7 +411,7 @@ function renderMeetingList() {
 function renderViews() {
   document.querySelectorAll(".view").forEach((view) => view.classList.toggle("active", view.id === `${state.activeView}View`));
   document.querySelectorAll(".nav-item").forEach((button) => button.classList.toggle("active", button.dataset.view === state.activeView));
-  const titles = { workspace: "Context Map Workspace", graph: "Connected Context Graph", search: "Meeting Memory Search" };
+  const titles = { workspace: "Context Map Workspace", graph: "Connected Context Graph", search: "Meeting Memory Search", live: "Live Conversation Logger" };
   els.pageTitle.textContent = titles[state.activeView];
 }
 
@@ -667,6 +688,182 @@ function renderSearchResults(results, provider) {
     .join("");
 }
 
+function renderLive() {
+  if (!els.liveStatus) return;
+  const recognitionSupported = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+  els.liveStatus.textContent = recognitionSupported ? state.live.status : "Browser speech recognition is not available here. Use transcript upload or a Chrome-based browser for live capture.";
+  els.liveStatus.className = `extract-status ${state.live.extraction?.fallback ? "fallback" : ""}`;
+  els.startLiveButton.disabled = state.live.listening || !recognitionSupported;
+  els.stopLiveButton.disabled = !state.live.listening;
+  els.saveLiveButton.disabled = !state.live.meeting;
+  els.speakLiveButton.disabled = !state.live.meeting;
+  els.stopAudioButton.disabled = !state.live.audio && !("speechSynthesis" in window);
+  els.liveMeta.textContent = state.live.meeting
+    ? `${state.live.segments.length} captured turns · ${state.live.meeting.decisions.length} decisions · ${state.live.meeting.actions.length} actions`
+    : "No speech captured yet.";
+  els.liveTranscript.innerHTML = state.live.segments.length
+    ? state.live.segments.map((segment) => `<article class="live-turn"><strong>${escapeHtml(segment.speaker)}</strong><p>${escapeHtml(segment.text)}</p></article>`).join("")
+    : `<div class="empty-state compact-state"><h4>No live speech yet</h4><p>Start listening and speak naturally. Mesh will keep updating the meeting log.</p></div>`;
+  els.liveInsights.innerHTML = state.live.meeting ? notesHtml(state.live.meeting) : document.querySelector("#emptyStateTemplate").innerHTML;
+}
+
+function SpeechRecognitionCtor() {
+  return window.SpeechRecognition || window.webkitSpeechRecognition;
+}
+
+function startLiveListening() {
+  const Recognition = SpeechRecognitionCtor();
+  if (!Recognition) {
+    state.live.status = "Speech recognition is not available in this browser.";
+    renderLive();
+    return;
+  }
+  if (state.live.listening) return;
+  const recognition = new Recognition();
+  recognition.continuous = true;
+  recognition.interimResults = true;
+  recognition.lang = "en-US";
+  recognition.onstart = () => {
+    state.live.listening = true;
+    state.live.status = "Listening...";
+    renderLive();
+  };
+  recognition.onresult = (event) => {
+    for (let index = event.resultIndex; index < event.results.length; index += 1) {
+      const result = event.results[index];
+      if (!result.isFinal) continue;
+      const text = result[0]?.transcript?.trim();
+      if (text) appendLiveSegment(text);
+    }
+  };
+  recognition.onerror = (event) => {
+    state.live.status = event.error === "not-allowed" ? "Microphone permission was not granted." : `Voice capture stopped: ${event.error}`;
+    state.live.listening = false;
+    renderLive();
+  };
+  recognition.onend = () => {
+    state.live.listening = false;
+    if (state.live.status === "Listening...") state.live.status = "Listening stopped.";
+    renderLive();
+  };
+  state.live.recognition = recognition;
+  try {
+    recognition.start();
+  } catch (error) {
+    state.live.status = "Voice capture could not start.";
+    state.live.listening = false;
+    renderLive();
+  }
+}
+
+function stopLiveListening() {
+  if (state.live.recognition) state.live.recognition.stop();
+  state.live.listening = false;
+  state.live.status = "Listening stopped.";
+  renderLive();
+}
+
+function appendLiveSegment(text) {
+  state.live.segments.push({
+    id: uid("live"),
+    speaker: "Live",
+    text,
+    createdAt: new Date().toISOString()
+  });
+  state.live.status = "Updating live meeting memory...";
+  renderLive();
+  syncLiveLog();
+}
+
+async function syncLiveLog() {
+  const requestId = ++state.live.syncRequestId;
+  try {
+    const response = await fetch("/api/live/log", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: els.liveTitle.value.trim() || "Live Conversation", segments: state.live.segments })
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.error || "Live logging failed.");
+    if (requestId !== state.live.syncRequestId) return;
+    if (payload.meeting) {
+      ensureRenderableMeeting(payload.meeting);
+      state.live.meeting = payload.meeting;
+      state.live.extraction = payload.extraction;
+      state.live.status = payload.extraction?.fallback ? "Logged with local fallback." : "Logged with Gemini structured extraction.";
+    }
+  } catch (error) {
+    if (requestId !== state.live.syncRequestId) return;
+    const transcript = state.live.segments.map((segment) => `${segment.speaker}: ${segment.text}`).join("\n");
+    state.live.meeting = buildLocalMeeting(els.liveTitle.value.trim() || "Live Conversation", transcript);
+    state.live.extraction = { fallback: true, source: "browser-local" };
+    state.live.status = `Logged locally. ${error.message}`;
+  }
+  renderLive();
+}
+
+function saveLiveMeeting() {
+  if (!state.live.meeting) return;
+  addMeeting({ ...state.live.meeting, id: uid("meeting"), title: els.liveTitle.value.trim() || state.live.meeting.title || "Live Conversation" });
+  state.live.status = "Live conversation saved to meeting memory.";
+  renderLive();
+}
+
+async function speakLiveRecap() {
+  if (!state.live.meeting) return;
+  const recap = [
+    state.live.meeting.summary,
+    state.live.meeting.decisions.length ? `Decisions: ${state.live.meeting.decisions.map((item) => item.title).join("; ")}.` : "",
+    state.live.meeting.actions.length ? `Actions: ${state.live.meeting.actions.map((item) => `${item.ownerName || "Unassigned"} owns ${item.title}`).join("; ")}.` : ""
+  ].filter(Boolean).join(" ");
+  stopLiveAudio();
+  state.live.status = "Generating Gemini voice recap...";
+  renderLive();
+  try {
+    const response = await fetch("/api/tts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: recap, style: "Say this as a concise meeting intelligence recap" })
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (payload.audioBase64 && !payload.fallback) {
+      const audio = new Audio(`data:${payload.mimeType || "audio/wav"};base64,${payload.audioBase64}`);
+      state.live.audio = audio;
+      audio.onended = () => {
+        state.live.audio = null;
+        renderLive();
+      };
+      await audio.play();
+      state.live.status = `Playing Gemini TTS (${payload.voice || "voice"}).`;
+    } else {
+      speakWithBrowser(recap);
+      state.live.status = payload.message || "Playing browser speech fallback.";
+    }
+  } catch (error) {
+    speakWithBrowser(recap);
+    state.live.status = `Playing browser speech fallback. ${error.message}`;
+  }
+  renderLive();
+}
+
+function speakWithBrowser(text) {
+  if (!("speechSynthesis" in window)) return;
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.rate = 0.95;
+  window.speechSynthesis.speak(utterance);
+}
+
+function stopLiveAudio() {
+  if (state.live.audio) {
+    state.live.audio.pause();
+    state.live.audio.currentTime = 0;
+    state.live.audio = null;
+  }
+  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  renderLive();
+}
+
 function buildMemoryDocs() {
   return state.meetings.flatMap((meeting) => {
     const base = {
@@ -847,5 +1044,10 @@ els.clearButton.addEventListener("click", () => {
 els.indexMemoryButton.addEventListener("click", () => indexMemory());
 els.searchInput.addEventListener("input", renderSearch);
 els.typeFilter.addEventListener("change", renderSearch);
+els.startLiveButton.addEventListener("click", startLiveListening);
+els.stopLiveButton.addEventListener("click", stopLiveListening);
+els.saveLiveButton.addEventListener("click", saveLiveMeeting);
+els.speakLiveButton.addEventListener("click", speakLiveRecap);
+els.stopAudioButton.addEventListener("click", stopLiveAudio);
 
 render();

@@ -43,6 +43,16 @@ const server = http.createServer(async (request, response) => {
     return;
   }
 
+  if (request.method === "POST" && url.pathname === "/api/live/log") {
+    await handleLiveLog(request, response);
+    return;
+  }
+
+  if (request.method === "POST" && url.pathname === "/api/tts") {
+    await handleTts(request, response);
+    return;
+  }
+
   const requestedPath = decodeURIComponent(url.pathname === "/" ? "/index.html" : url.pathname);
   const filePath = path.normalize(path.join(root, requestedPath));
 
@@ -158,6 +168,118 @@ async function handleMemorySearch(request, response) {
     sendJson(response, 200, memorySearchResponse("local", results, query, entityType, reason));
   } catch (error) {
     sendJson(response, 400, { ok: false, error: error.message });
+  }
+}
+
+async function handleLiveLog(request, response) {
+  try {
+    const body = await readJsonBody(request);
+    const segments = Array.isArray(body.segments) ? body.segments : [];
+    const title = String(body.title || "Live Conversation").trim() || "Live Conversation";
+    const transcript = segments
+      .map((segment) => {
+        const speaker = String(segment.speaker || "Speaker").trim() || "Speaker";
+        const text = String(segment.text || "").trim();
+        return text ? `${speaker}: ${text}` : "";
+      })
+      .filter(Boolean)
+      .join("\n");
+
+    if (!transcript) {
+      sendJson(response, 200, {
+        ok: true,
+        meeting: null,
+        extraction: { source: "none", fallback: true, reason: "No speech has been captured yet." }
+      });
+      return;
+    }
+
+    const result = await extractMeeting({ title, transcript });
+    sendJson(response, 200, {
+      ok: true,
+      meeting: result.meeting,
+      extraction: result.extraction,
+      segment_count: segments.length
+    });
+  } catch (error) {
+    sendJson(response, error.statusCode || 500, { ok: false, error: error.message || "Live logging failed" });
+  }
+}
+
+async function handleTts(request, response) {
+  try {
+    const body = await readJsonBody(request);
+    const text = String(body.text || "").replace(/\s+/g, " ").trim();
+    const style = String(body.style || "Say clearly and warmly").trim();
+    const voice = String(body.voice || config.geminiTtsVoice).trim() || config.geminiTtsVoice;
+    if (!text) {
+      sendJson(response, 400, { ok: false, error: "Text is required for TTS." });
+      return;
+    }
+    if (!config.geminiApiKey) {
+      sendJson(response, 200, {
+        ok: true,
+        fallback: true,
+        provider: "browser-speech",
+        message: "Missing GEMINI_API_KEY; use browser SpeechSynthesis fallback."
+      });
+      return;
+    }
+
+    const modelPath = config.geminiTtsModel.startsWith("models/") ? config.geminiTtsModel : `models/${config.geminiTtsModel}`;
+    const geminiResponse = await fetch(`${config.geminiApiBase}/v1beta/${modelPath}:generateContent`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": config.geminiApiKey
+      },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: `${style}: ${text}` }] }],
+        generationConfig: {
+          responseModalities: ["AUDIO"],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName: voice }
+            }
+          }
+        }
+      })
+    });
+
+    if (!geminiResponse.ok) {
+      sendJson(response, 200, {
+        ok: true,
+        fallback: true,
+        provider: "browser-speech",
+        message: `Gemini TTS unavailable (${geminiResponse.status}); use browser SpeechSynthesis fallback.`
+      });
+      return;
+    }
+
+    const payload = await geminiResponse.json();
+    const inlineData = payload.candidates?.[0]?.content?.parts?.find((part) => part.inlineData || part.inline_data);
+    const audioBase64 = inlineData?.inlineData?.data || inlineData?.inline_data?.data || "";
+    const mimeType = inlineData?.inlineData?.mimeType || inlineData?.inline_data?.mime_type || "audio/pcm;rate=24000";
+    if (!audioBase64) throw new Error("Gemini TTS response did not include audio data.");
+
+    const pcm = Buffer.from(audioBase64, "base64");
+    const wav = pcmToWav(pcm, sampleRateFromMime(mimeType));
+    sendJson(response, 200, {
+      ok: true,
+      fallback: false,
+      provider: "gemini-tts",
+      model: config.geminiTtsModel,
+      voice,
+      mimeType: "audio/wav",
+      audioBase64: wav.toString("base64")
+    });
+  } catch (error) {
+    sendJson(response, 200, {
+      ok: true,
+      fallback: true,
+      provider: "browser-speech",
+      message: `${error.message || "Gemini TTS failed"}; use browser SpeechSynthesis fallback.`
+    });
   }
 }
 
@@ -519,4 +641,31 @@ function normalizeVector(values) {
   const norm = Math.sqrt(values.reduce((sum, value) => sum + value * value, 0));
   if (!norm) return values;
   return values.map((value) => value / norm);
+}
+
+function sampleRateFromMime(mimeType) {
+  const match = String(mimeType || "").match(/rate=(\d+)/);
+  return match ? Number(match[1]) : 24000;
+}
+
+function pcmToWav(pcm, sampleRate) {
+  const header = Buffer.alloc(44);
+  const channels = 1;
+  const bitsPerSample = 16;
+  const byteRate = sampleRate * channels * bitsPerSample / 8;
+  const blockAlign = channels * bitsPerSample / 8;
+  header.write("RIFF", 0);
+  header.writeUInt32LE(36 + pcm.length, 4);
+  header.write("WAVE", 8);
+  header.write("fmt ", 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(channels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(blockAlign, 32);
+  header.writeUInt16LE(bitsPerSample, 34);
+  header.write("data", 36);
+  header.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([header, pcm]);
 }

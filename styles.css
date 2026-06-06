@@ -563,6 +563,66 @@ textarea:focus {
   line-height: 1.45;
 }
 
+.live-split {
+  grid-template-columns: minmax(330px, 0.85fr) minmax(440px, 1.15fr);
+}
+
+.live-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 16px 18px 0;
+}
+
+.live-actions.compact {
+  padding: 0;
+  justify-content: flex-end;
+}
+
+.ghost-light-button {
+  min-height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 14px;
+  background: #fff;
+  color: var(--ink);
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.ghost-light-button:disabled,
+.primary-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.live-transcript {
+  display: grid;
+  gap: 10px;
+  margin: 18px;
+  max-height: 430px;
+  overflow: auto;
+}
+
+.live-turn {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+  background: #fbfcfd;
+}
+
+.live-turn strong {
+  color: var(--teal);
+  font-size: 13px;
+}
+
+.live-turn p {
+  margin: 6px 0 0;
+  color: #33414d;
+  line-height: 1.45;
+}
+
 .empty-state {
   display: grid;
   place-items: center;
@@ -610,7 +670,8 @@ textarea:focus {
   .topbar,
   .panel-header,
   .input-row,
-  .search-row {
+  .search-row,
+  .live-actions {
     align-items: stretch;
     flex-direction: column;
   }

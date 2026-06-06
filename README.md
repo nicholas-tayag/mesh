@@ -15,6 +15,7 @@ It turns pasted or uploaded meeting transcripts into:
 The current build is intentionally dependency-free so it runs in this repo without package installation. The product seams mirror the intended production stack:
 
 - Gemini structured extraction -> `POST /api/extract` with local heuristic fallback
+- Gemini TTS/live logging -> `POST /api/tts` and `POST /api/live/log` with browser speech fallback
 - tldraw renderer -> SVG board renderer
 - Pinecone memory -> `server.js` memory API with browser/server local fallback
 - Prisma/SQLite canonical store -> localStorage meeting store
@@ -61,6 +62,8 @@ GEMINI_EMBEDDING_DIMENSIONS=768
 
 `PINECONE_HOST` is optional. If it is omitted, Mesh uses the Pinecone control-plane API to look up the host for `PINECONE_INDEX_NAME`. Gemini embeddings use `gemini-embedding-001` and native `fetch`; no npm packages are required. Set `GEMINI_EMBEDDING_DIMENSIONS` to match the Pinecone index dimension.
 
+Gemini TTS uses `GEMINI_TTS_MODEL` and `GEMINI_TTS_VOICE` from `.env.example`. If TTS is unavailable, the Live view falls back to browser `SpeechSynthesis`.
+
 ## Demo Flow
 
 1. Open the app.
@@ -70,6 +73,17 @@ GEMINI_EMBEDDING_DIMENSIONS=768
 5. Open a meeting and switch between `Notes` and `Diagram`.
 6. Search for `pricing`, `CRM`, `migration`, `risk`, or an owner name.
 7. Paste a new transcript and click `Generate Context Map`.
+8. Open `Live`, click `Start Listening`, speak a few meeting-style updates, then use `Gemini Recap`.
+
+## Demo Save Point
+
+The branch `demo/gemini-pinecone-savepoint` points to the working Gemini extraction + Pinecone memory demo before live voice expansion.
+
+## Live Conversation
+
+The `Live` view is the next product path beyond transcript upload. It uses browser speech recognition to capture microphone input, posts rolling speech segments to `/api/live/log`, and lets Gemini structured extraction keep a live meeting object updated. This gives Mesh a real conversation input path while preserving transcript upload for fallback and demos.
+
+For spoken output, `Gemini Recap` calls `/api/tts`, which uses Gemini native text-to-speech when `GEMINI_API_KEY` is configured. If Gemini TTS is unavailable, Mesh plays the recap with browser speech synthesis.
 
 ## Memory API
 
