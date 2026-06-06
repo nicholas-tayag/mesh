@@ -16,6 +16,7 @@ const els = {
   transcriptInput: document.querySelector("#transcriptInput"),
   fileInput: document.querySelector("#fileInput"),
   generateButton: document.querySelector("#generateButton"),
+  extractStatus: document.querySelector("#extractStatus"),
   loadDemoButton: document.querySelector("#loadDemoButton"),
   clearButton: document.querySelector("#clearButton"),
   detailTitle: document.querySelector("#detailTitle"),
@@ -278,6 +279,10 @@ function radialPoint(index, total, radius, cx, cy) {
 }
 
 function ingestMeeting(title, transcript) {
+  addMeeting(buildLocalMeeting(title, transcript));
+}
+
+function buildLocalMeeting(title, transcript) {
   const chunks = splitTranscript(transcript);
   const people = extractNames(chunks);
   const topics = extractTopics(chunks);
@@ -303,10 +308,34 @@ function ingestMeeting(title, transcript) {
   meeting.summary = summarize(chunks, decisions, actions, blockers);
   meeting.edges = createEdges(meeting, people, topics, projects, decisions, actions, blockers);
   meeting.diagram = planDiagram(meeting);
+  return meeting;
+}
+
+function addMeeting(meeting) {
+  ensureRenderableMeeting(meeting);
   state.meetings.unshift(meeting);
   state.selectedMeetingId = meeting.id;
   saveMeetings();
   render();
+}
+
+function ensureRenderableMeeting(meeting) {
+  meeting.id ||= uid("meeting");
+  meeting.createdAt ||= new Date().toISOString();
+  meeting.chunks ||= [];
+  meeting.people ||= [];
+  meeting.topics ||= [];
+  meeting.projects ||= [];
+  meeting.decisions ||= [];
+  meeting.actions ||= [];
+  meeting.questions ||= [];
+  meeting.blockers ||= [];
+  meeting.keyTakeaways ||= [];
+  meeting.entityEdges ||= [];
+  meeting.summary ||= summarize(meeting.chunks, meeting.decisions, meeting.actions, meeting.blockers);
+  meeting.diagramIntent ||= chooseDiagram(meeting.chunks, meeting.topics);
+  meeting.edges ||= createEdges(meeting, meeting.people, meeting.topics, meeting.projects, meeting.decisions, meeting.actions, meeting.blockers);
+  meeting.diagram ||= planDiagram(meeting);
 }
 
 function currentMeeting() {
@@ -602,16 +631,48 @@ document.addEventListener("click", (event) => {
   }
 });
 
-els.generateButton.addEventListener("click", () => {
+async function generateMeeting() {
   const transcript = els.transcriptInput.value.trim();
   if (!transcript) {
     els.transcriptInput.focus();
     return;
   }
-  ingestMeeting(els.titleInput.value.trim(), transcript);
-  els.titleInput.value = "";
-  els.transcriptInput.value = "";
-});
+  const title = els.titleInput.value.trim();
+  const originalLabel = els.generateButton.textContent;
+  els.generateButton.disabled = true;
+  els.generateButton.textContent = "Generating...";
+  setExtractionStatus("loading", "Extracting meeting structure...");
+
+  try {
+    const response = await fetch("/api/extract", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title, transcript })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "Extraction request failed.");
+    addMeeting(data.meeting);
+    const statusText = data.extraction?.fallback
+      ? `Generated with heuristic fallback. ${data.extraction.reason || ""}`.trim()
+      : `Generated with Gemini${data.extraction?.model ? ` (${data.extraction.model})` : ""}.`;
+    setExtractionStatus(data.extraction?.fallback ? "fallback" : "success", statusText);
+  } catch (error) {
+    addMeeting(buildLocalMeeting(title, transcript));
+    setExtractionStatus("fallback", `Generated locally because the extraction API was unavailable. ${error.message}`);
+  } finally {
+    els.titleInput.value = "";
+    els.transcriptInput.value = "";
+    els.generateButton.disabled = false;
+    els.generateButton.textContent = originalLabel;
+  }
+}
+
+function setExtractionStatus(kind, message) {
+  els.extractStatus.className = `extract-status ${kind === "error" || kind === "fallback" ? kind : ""}`;
+  els.extractStatus.textContent = message || "";
+}
+
+els.generateButton.addEventListener("click", generateMeeting);
 
 els.fileInput.addEventListener("change", async () => {
   const file = els.fileInput.files[0];
