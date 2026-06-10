@@ -137,6 +137,12 @@ Syntax-check the dependency-free app:
 /Users/nicky/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node --check lib/extraction.js
 ```
 
+Check runtime health without exposing secrets:
+
+```bash
+curl -s http://localhost:4173/api/health | json_pp
+```
+
 Run a no-key fallback extraction:
 
 ```bash

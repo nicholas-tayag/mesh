@@ -22,6 +22,11 @@ const types = {
 const server = http.createServer(async (request, response) => {
   const url = new URL(request.url, `http://${request.headers.host}`);
 
+  if (request.method === "GET" && url.pathname === "/api/health") {
+    sendJson(response, 200, healthPayload());
+    return;
+  }
+
   if (request.method === "POST" && url.pathname === "/api/extract") {
     try {
       const body = await readJsonBody(request);
@@ -105,6 +110,25 @@ function readJsonBody(request) {
 function sendJson(response, statusCode, payload) {
   response.writeHead(statusCode, { "Content-Type": "application/json; charset=utf-8" });
   response.end(JSON.stringify(payload));
+}
+
+function healthPayload() {
+  return {
+    ok: true,
+    service: "mesh",
+    timestamp: new Date().toISOString(),
+    uptime_seconds: Math.round(process.uptime()),
+    memory_docs: memoryStore.size,
+    integrations: {
+      gemini_extraction: Boolean(config.geminiApiKey),
+      gemini_model: config.geminiModel,
+      gemini_tts: Boolean(config.geminiApiKey),
+      gemini_tts_model: config.geminiTtsModel,
+      pinecone_memory: hasPineconeConfig(),
+      pinecone_index_configured: Boolean(process.env.PINECONE_INDEX_NAME),
+      pinecone_host_configured: Boolean(process.env.PINECONE_HOST || pineconeHostCache)
+    }
+  };
 }
 
 function loadEnvFile(filePath) {
