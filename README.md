@@ -137,6 +137,12 @@ Syntax-check the dependency-free app:
 /Users/nicky/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node --check lib/extraction.js
 ```
 
+Run the extraction smoke tests:
+
+```bash
+/Users/nicky/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node scripts/smoke-test.js
+```
+
 Check runtime health without exposing secrets:
 
 ```bash
