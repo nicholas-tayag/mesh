@@ -41,6 +41,8 @@ const els = {
   notesTab: document.querySelector("#notesTab"),
   diagramTab: document.querySelector("#diagramTab"),
   jsonTab: document.querySelector("#jsonTab"),
+  copyJsonButton: document.querySelector("#copyJsonButton"),
+  exportJsonButton: document.querySelector("#exportJsonButton"),
   graphCanvas: document.querySelector("#graphCanvas"),
   searchInput: document.querySelector("#searchInput"),
   typeFilter: document.querySelector("#typeFilter"),
@@ -425,6 +427,8 @@ function renderMeetingDetail() {
     els.notesTab.innerHTML = document.querySelector("#emptyStateTemplate").innerHTML;
     els.diagramTab.innerHTML = document.querySelector("#emptyStateTemplate").innerHTML;
     els.jsonTab.textContent = "";
+    els.copyJsonButton.disabled = true;
+    els.exportJsonButton.disabled = true;
     return;
   }
   els.detailTitle.textContent = meeting.title;
@@ -432,6 +436,8 @@ function renderMeetingDetail() {
   els.notesTab.innerHTML = notesHtml(meeting);
   els.diagramTab.innerHTML = diagramHtml(meeting);
   els.jsonTab.textContent = JSON.stringify(meeting, null, 2);
+  els.copyJsonButton.disabled = false;
+  els.exportJsonButton.disabled = false;
 }
 
 function notesHtml(meeting) {
@@ -954,6 +960,44 @@ function escapeHtml(value) {
     .replace(/'/g, "&#039;");
 }
 
+async function copyMeetingJson() {
+  const meeting = currentMeeting();
+  if (!meeting) return;
+  const json = JSON.stringify(meeting, null, 2);
+  try {
+    await navigator.clipboard.writeText(json);
+    setExtractionStatus("success", "Meeting JSON copied to clipboard.");
+  } catch {
+    state.activeTab = "json";
+    render();
+    setExtractionStatus("fallback", "Clipboard unavailable. JSON is visible in the JSON tab.");
+  }
+}
+
+function exportMeetingJson() {
+  const meeting = currentMeeting();
+  if (!meeting) return;
+  const blob = new Blob([JSON.stringify(meeting, null, 2)], { type: "application/json" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = `${slugify(meeting.title || "meeting")}.json`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(link.href);
+  setExtractionStatus("success", "Meeting JSON export started.");
+}
+
+function slugify(value) {
+  return (
+    String(value || "meeting")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 80) || "meeting"
+  );
+}
+
 document.addEventListener("click", (event) => {
   const nav = event.target.closest(".nav-item");
   if (nav) {
@@ -1015,6 +1059,8 @@ function setExtractionStatus(kind, message) {
 }
 
 els.generateButton.addEventListener("click", generateMeeting);
+els.copyJsonButton.addEventListener("click", copyMeetingJson);
+els.exportJsonButton.addEventListener("click", exportMeetingJson);
 
 els.fileInput.addEventListener("change", async () => {
   const file = els.fileInput.files[0];
