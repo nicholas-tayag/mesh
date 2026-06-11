@@ -22,6 +22,12 @@ const types = {
 const server = http.createServer(async (request, response) => {
   const url = new URL(request.url, `http://${request.headers.host}`);
 
+  if (request.method === "OPTIONS") {
+    response.writeHead(204, corsHeaders());
+    response.end();
+    return;
+  }
+
   if (request.method === "GET" && url.pathname === "/api/health") {
     sendJson(response, 200, healthPayload());
     return;
@@ -59,9 +65,10 @@ const server = http.createServer(async (request, response) => {
   }
 
   const requestedPath = decodeURIComponent(url.pathname === "/" ? "/index.html" : url.pathname);
-  const filePath = path.normalize(path.join(root, requestedPath));
+  const relativePath = requestedPath.replace(/^[/\\]+/, "");
+  const filePath = path.resolve(root, relativePath);
 
-  if (!filePath.startsWith(root)) {
+  if (!isPathInsideRoot(filePath)) {
     response.writeHead(403);
     response.end("Forbidden");
     return;
@@ -108,8 +115,24 @@ function readJsonBody(request) {
 }
 
 function sendJson(response, statusCode, payload) {
-  response.writeHead(statusCode, { "Content-Type": "application/json; charset=utf-8" });
+  response.writeHead(statusCode, {
+    ...corsHeaders(),
+    "Content-Type": "application/json; charset=utf-8"
+  });
   response.end(JSON.stringify(payload));
+}
+
+function corsHeaders() {
+  return {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type"
+  };
+}
+
+function isPathInsideRoot(filePath) {
+  const relative = path.relative(root, filePath);
+  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
 }
 
 function healthPayload() {
