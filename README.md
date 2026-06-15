@@ -155,6 +155,8 @@ curl -s http://localhost:4173/api/extract \
 
 The research report recommends Next.js, TypeScript, Prisma, tldraw, Gemini, Pinecone, LangGraph, and Zoom RTMS. This MVP keeps the same product behavior while avoiding setup friction.
 
+The imported multimodal React workspace lives in [apps/multimodal-notes](apps/multimodal-notes) and is intended to become the richer Mesh product surface.
+
 Next upgrade steps:
 
 1. Replace heuristic extraction with Gemini structured JSON outputs.

@@ -1,0 +1,65 @@
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Space Grotesk", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+body {
+  background-color: #f9fafb;
+  color: #111827;
+}
+
+/* Custom background styles for beautiful whiteboard grid */
+.whiteboard-dots {
+  background-image: radial-gradient(#e5e7eb 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+/* Force Light Mode styling on Mermaid diagrams */
+.mermaid-diagram {
+  background-color: #ffffff !important;
+}
+
+.mermaid-diagram svg {
+  background-color: #ffffff !important;
+  background: #ffffff !important;
+  color: #111827 !important;
+}
+
+.mermaid-diagram svg rect.svg-background {
+  fill: #ffffff !important;
+}
+
+.mermaid-diagram svg rect {
+  fill: #ffffff !important;
+  stroke: #e5e7eb !important;
+}
+
+.mermaid-diagram svg .node rect,
+.mermaid-diagram svg .node circle,
+.mermaid-diagram svg .node ellipse,
+.mermaid-diagram svg .node polygon,
+.mermaid-diagram svg .node path {
+  fill: #ffffff !important;
+  stroke: #d1d5db !important;
+}
+
+.mermaid-diagram svg .node .label {
+  color: #111827 !important;
+}
+
+.mermaid-diagram svg .edgePath .path {
+  stroke: #6b7280 !important;
+}
+
+.mermaid-diagram svg .edgeLabel rect {
+  fill: #ffffff !important;
+}
+
+.mermaid-diagram svg text {
+  fill: #111827 !important;
+}
