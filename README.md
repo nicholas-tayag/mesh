@@ -75,6 +75,8 @@ Gemini TTS uses `GEMINI_TTS_MODEL` and `GEMINI_TTS_VOICE` from `.env.example`. I
 7. Paste a new transcript and click `Generate Context Map`.
 8. Open `Live`, click `Start Listening`, speak a few meeting-style updates, then use `Gemini Recap`.
 
+For judge-day walkthrough details, see [docs/judge-demo-harness.md](docs/judge-demo-harness.md).
+
 ## Demo Save Point
 
 The branch `demo/gemini-pinecone-savepoint` points to the working Gemini extraction + Pinecone memory demo before live voice expansion.
