@@ -293,7 +293,7 @@ export default function App() {
       <header className="h-16 border-b border-gray-200 flex flex-col md:flex-row items-center justify-between px-6 sm:px-12 py-3 md:py-0 bg-white shrink-0 gap-3 md:gap-0 sticky top-0 z-20">
         <div className="flex items-center gap-2">
           <FileText className="w-5 h-5 text-indigo-600" />
-          <h1 className="font-medium tracking-wide text-sm text-gray-900">Meeting Notes</h1>
+          <h1 className="font-medium tracking-wide text-sm text-gray-900">Mesh Multimodal Notes</h1>
         </div>
 
         <div className="flex items-center gap-4">
@@ -326,7 +326,7 @@ export default function App() {
         <section className="bg-white rounded-xl border border-gray-200 p-6 flex flex-col gap-5 print:hidden">
               <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-gray-100 pb-3">
                 <div>
-                  <h2 className="text-xl font-serif text-gray-900">Input Transcript or Record Audio</h2>
+                  <h2 className="text-xl font-serif text-gray-900">Capture Transcript, Voice, or Whiteboard Context</h2>
                 </div>
 
                 {/* Quick Suggested Chips list */}
@@ -350,7 +350,7 @@ export default function App() {
                 {/* Recording module Box */}
                 <div className="lg:col-span-4 bg-gray-50 border border-gray-100 p-4 rounded-xl flex flex-col justify-between gap-4">
                   <div>
-                    <h4 className="text-sm font-medium text-gray-900">Record Audio</h4>
+                  <h4 className="text-sm font-medium text-gray-900">Record Voice</h4>
                     <p className="text-xs text-gray-500 mt-1">
                       Record from your microphone.
                     </p>
@@ -484,7 +484,7 @@ export default function App() {
                 
                 <h3 className="font-serif text-2xl text-gray-900 mb-2">Ready</h3>
                 <p className="font-sans text-xs text-gray-500 max-w-md mx-auto leading-relaxed mb-6">
-                  Provide a transcript or record audio to generate structured meeting notes and action items.
+                  Provide a transcript, record voice, or analyze a whiteboard to generate connected Mesh meeting memory.
                 </p>
 
                 <div className="flex flex-wrap items-center justify-center gap-4">

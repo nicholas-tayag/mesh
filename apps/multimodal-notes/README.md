@@ -1,20 +1,54 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Mesh Multimodal Notes
 
-# Run and deploy your AI Studio app
+This app is the richer multimodal product surface for Mesh.
 
-This contains everything you need to run your app locally.
+It combines:
 
-View your app in AI Studio: https://ai.studio/apps/27fc3491-db5b-4d27-85c2-32dd2fa22c77
+- transcript capture
+- microphone recording
+- live conversation extraction
+- Gemini structured meeting intelligence
+- Gemini TTS recap
+- Gemini whiteboard/sketch analysis
+- Pinecone-ready semantic memory
+- Markdown + Mermaid visual notes
+- PDF export
 
 ## Run Locally
 
-**Prerequisites:**  Node.js
+```bash
+cd apps/multimodal-notes
+npm install
+npm run dev
+```
 
+The app defaults to:
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+```text
+http://localhost:3000
+```
+
+## Environment
+
+Copy `.env.example` to `.env` and set the keys you have:
+
+```bash
+cp .env.example .env
+```
+
+The app still runs without credentials, using local fallback behavior for extraction and memory.
+
+## Core APIs
+
+- `POST /api/extract`
+- `POST /api/summarize-transcript`
+- `POST /api/summarize-voice`
+- `POST /api/live/log`
+- `POST /api/tts`
+- `POST /api/analyse-whiteboard`
+- `POST /api/memory/index`
+- `POST /api/memory/search`
+
+## Product Direction
+
+The current root Mesh app remains the fast demo shell. This workspace is intended to become the main Mesh product: a multimodal meeting platform where voice, transcripts, diagrams, whiteboard sketches, search, and spoken recap all share the same meeting memory layer.
