@@ -64,7 +64,12 @@ const server = http.createServer(async (request, response) => {
     return;
   }
 
-  const requestedPath = decodeURIComponent(url.pathname === "/" ? "/index.html" : url.pathname);
+  const requestedPath = url.pathname === "/" ? "/index.html" : decodePathname(url.pathname);
+  if (!requestedPath) {
+    response.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
+    response.end("Bad request");
+    return;
+  }
   const relativePath = requestedPath.replace(/^[/\\]+/, "");
   const filePath = path.resolve(root, relativePath);
 
@@ -128,6 +133,14 @@ function corsHeaders() {
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type"
   };
+}
+
+function decodePathname(pathname) {
+  try {
+    return decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
 }
 
 function isPathInsideRoot(filePath) {
