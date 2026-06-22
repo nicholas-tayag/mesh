@@ -37,6 +37,23 @@ function testFallbackExtraction() {
   assert.ok(meeting.diagram.nodes.length > 0);
 }
 
+function testFallbackQuestionsAndBlockersHandleLowercaseAndWordBoundaries() {
+  const meeting = buildFallbackMeeting(
+    "Ops Review",
+    [
+      "alex: question: do we need a migration window?",
+      "Priya: brisk demand is not a blocker for launch.",
+      "Leo: blocker: legal approval is still pending."
+    ].join("\n")
+  );
+
+  assert.equal(meeting.questions.length, 1);
+  assert.equal(meeting.questions[0].text, "Do we need a migration window?");
+  assert.equal(meeting.blockers.length, 2);
+  assert.ok(meeting.blockers.some((item) => item.text === "Brisk demand is not a blocker for launch."));
+  assert.ok(meeting.blockers.some((item) => item.text === "Legal approval is still pending."));
+}
+
 function testGeminiNormalization() {
   const meeting = normalizeExtraction(
     {
@@ -70,6 +87,7 @@ function testGeminiNormalization() {
 
 testJsonParsing();
 testFallbackExtraction();
+testFallbackQuestionsAndBlockersHandleLowercaseAndWordBoundaries();
 testGeminiNormalization();
 
 console.log("Smoke tests passed");
