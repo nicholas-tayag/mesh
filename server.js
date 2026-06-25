@@ -73,7 +73,7 @@ const server = http.createServer(async (request, response) => {
   const relativePath = requestedPath.replace(/^[/\\]+/, "");
   const filePath = path.resolve(root, relativePath);
 
-  if (!isPathInsideRoot(filePath)) {
+  if (!isPathInsideRoot(filePath) || !isPublicAssetPath(relativePath)) {
     response.writeHead(403);
     response.end("Forbidden");
     return;
@@ -141,6 +141,13 @@ function decodePathname(pathname) {
   } catch {
     return null;
   }
+}
+
+function isPublicAssetPath(requestPath) {
+  const segments = String(requestPath || "")
+    .split(/[\\/]+/)
+    .filter(Boolean);
+  return segments.every((segment) => !segment.startsWith("."));
 }
 
 function isPathInsideRoot(filePath) {

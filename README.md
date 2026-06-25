@@ -143,6 +143,12 @@ Run the extraction smoke tests:
 /Users/nicky/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node scripts/smoke-test.js
 ```
 
+Run the static-server smoke tests:
+
+```bash
+/Users/nicky/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node scripts/server-smoke-test.js
+```
+
 Check runtime health without exposing secrets:
 
 ```bash
