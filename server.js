@@ -519,7 +519,9 @@ function indexLocal(docs) {
 }
 
 function searchLocal(query, entityType, topK, inlineDocs = []) {
-  const sourceDocs = inlineDocs.length ? inlineDocs : [...memoryStore.values()];
+  const sourceDocs = inlineDocs.length
+    ? mergeDocs([...memoryStore.values()], inlineDocs)
+    : [...memoryStore.values()];
   return sourceDocs
     .filter((doc) => entityType === "all" || doc.metadata.entity_type === entityType)
     .map((doc) => ({ doc, score: localScore(doc, query) }))
@@ -683,6 +685,13 @@ function publicResult(doc, score) {
     ...publicDoc(doc),
     score
   };
+}
+
+function mergeDocs(existingDocs, newDocs) {
+  const merged = new Map();
+  for (const doc of existingDocs) merged.set(doc.id, doc);
+  for (const doc of newDocs) merged.set(doc.id, doc);
+  return [...merged.values()];
 }
 
 function batches(items, size) {

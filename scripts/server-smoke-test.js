@@ -46,14 +46,22 @@ function waitForServer(child, port) {
   });
 }
 
-function request(port, pathname) {
+function request(port, pathname, options = {}) {
   return new Promise((resolve, reject) => {
+    const method = options.method || "GET";
+    const body = options.body ? JSON.stringify(options.body) : "";
+    const headers = { ...(options.headers || {}) };
+    if (body) {
+      headers["Content-Type"] = headers["Content-Type"] || "application/json";
+      headers["Content-Length"] = Buffer.byteLength(body);
+    }
     const req = http.request(
       {
         hostname: "127.0.0.1",
         port,
         path: pathname,
-        method: "GET",
+        method,
+        headers
       },
       (response) => {
         const chunks = [];
@@ -67,6 +75,7 @@ function request(port, pathname) {
       }
     );
     req.on("error", reject);
+    if (body) req.write(body);
     req.end();
   });
 }
@@ -95,6 +104,40 @@ async function main() {
     assert.equal(health.statusCode, 200);
     assert.equal(hiddenGit.statusCode, 403);
     assert.equal(hiddenEnv.statusCode, 403);
+
+    const indexResponse = await request(port, "/api/memory/index", {
+      method: "POST",
+      body: {
+        docs: [
+          {
+            id: "stored-doc",
+            title: "Stored memory",
+            text: "pricing blocker from stored memory",
+            entity_type: "summary",
+          },
+        ],
+      },
+    });
+    assert.equal(indexResponse.statusCode, 200);
+
+    const searchResponse = await request(port, "/api/memory/search", {
+      method: "POST",
+      body: {
+        query: "pricing blocker",
+        docs: [
+          {
+            id: "inline-doc",
+            title: "Inline note",
+            text: "unrelated follow-up note",
+            entity_type: "summary",
+          },
+        ],
+      },
+    });
+    const searchPayload = JSON.parse(searchResponse.body);
+    assert.equal(searchResponse.statusCode, 200);
+    assert.equal(searchPayload.count, 1);
+    assert.equal(searchPayload.results[0].id, "mesh:stored-doc");
   } finally {
     child.kill("SIGTERM");
     await new Promise((resolve) => child.once("exit", resolve));
