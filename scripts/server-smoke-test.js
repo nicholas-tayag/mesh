@@ -84,7 +84,14 @@ async function main() {
   const port = await getFreePort();
   const child = spawn(process.execPath, ["server.js"], {
     cwd: root,
-    env: { ...process.env, PORT: String(port) },
+    env: {
+      ...process.env,
+      PORT: String(port),
+      GEMINI_API_KEY: " ",
+      PINECONE_API_KEY: " ",
+      PINECONE_INDEX_NAME: " ",
+      PINECONE_HOST: " ",
+    },
     stdio: ["ignore", "pipe", "pipe"],
   });
 
@@ -124,6 +131,7 @@ async function main() {
       method: "POST",
       body: {
         query: "pricing blocker",
+        topK: 7,
         docs: [
           {
             id: "inline-doc",
@@ -138,6 +146,10 @@ async function main() {
     assert.equal(searchResponse.statusCode, 200);
     assert.equal(searchPayload.count, 1);
     assert.equal(searchPayload.results[0].id, "mesh:stored-doc");
+    assert.equal(searchPayload.diagnostics.requested_top_k, 7);
+    assert.equal(searchPayload.diagnostics.inline_document_count, 1);
+    assert.equal(searchPayload.diagnostics.local_memory_count, 2);
+    assert.match(searchPayload.diagnostics.fallback_reason, /Missing Pinecone or Gemini embedding credentials/);
   } finally {
     child.kill("SIGTERM");
     await new Promise((resolve) => child.once("exit", resolve));
