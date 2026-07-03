@@ -217,22 +217,24 @@ async function handleMemorySearch(request, response) {
     const topK = clamp(Number(body.topK || body.limit || 12), 1, 50);
     const inlineDocs = normalizeDocs(body);
     if (inlineDocs.length) indexLocal(inlineDocs);
+    const diagnostics = memorySearchDiagnostics(topK, inlineDocs.length);
 
     if (hasPineconeConfig() && query) {
       try {
         const results = await searchPinecone(query, entityType, topK);
-        sendJson(response, 200, memorySearchResponse("pinecone", results, query, entityType));
+        sendJson(response, 200, memorySearchResponse("pinecone", results, query, entityType, "", diagnostics));
         return;
       } catch (error) {
+        const message = `Pinecone unavailable; served local fallback. ${error.message}`;
         const results = searchLocal(query, entityType, topK, inlineDocs);
-        sendJson(response, 200, memorySearchResponse("local", results, query, entityType, `Pinecone unavailable; served local fallback. ${error.message}`));
+        sendJson(response, 200, memorySearchResponse("local", results, query, entityType, message, diagnostics));
         return;
       }
     }
 
     const reason = hasPineconeConfig() ? "Enter a query to search Pinecone." : "Missing Pinecone or Gemini embedding credentials.";
     const results = searchLocal(query, entityType, topK, inlineDocs);
-    sendJson(response, 200, memorySearchResponse("local", results, query, entityType, reason));
+    sendJson(response, 200, memorySearchResponse("local", results, query, entityType, reason, diagnostics));
   } catch (error) {
     sendJson(response, 400, { ok: false, error: error.message });
   }
@@ -361,7 +363,8 @@ function memoryIndexResponse(provider, docs, message) {
   };
 }
 
-function memorySearchResponse(provider, results, query, entityType, message = "") {
+function memorySearchResponse(provider, results, query, entityType, message = "", diagnostics = {}) {
+  const fallbackReason = provider === "pinecone" ? "" : message;
   return {
     ok: true,
     provider,
@@ -370,7 +373,21 @@ function memorySearchResponse(provider, results, query, entityType, message = ""
     entity_type: entityType,
     count: results.length,
     results,
-    message
+    message,
+    diagnostics: {
+      requested_top_k: diagnostics.requested_top_k,
+      inline_document_count: diagnostics.inline_document_count,
+      local_memory_count: diagnostics.local_memory_count,
+      fallback_reason: fallbackReason
+    }
+  };
+}
+
+function memorySearchDiagnostics(requestedTopK, inlineDocumentCount) {
+  return {
+    requested_top_k: requestedTopK,
+    inline_document_count: inlineDocumentCount,
+    local_memory_count: memoryStore.size
   };
 }
 
@@ -550,7 +567,11 @@ function tokenize(value) {
 }
 
 function hasPineconeConfig() {
-  return Boolean(process.env.PINECONE_API_KEY && process.env.PINECONE_INDEX_NAME && process.env.GEMINI_API_KEY);
+  return Boolean(
+    String(process.env.PINECONE_API_KEY || "").trim()
+      && String(process.env.PINECONE_INDEX_NAME || "").trim()
+      && String(process.env.GEMINI_API_KEY || "").trim()
+  );
 }
 
 async function indexPinecone(docs) {
