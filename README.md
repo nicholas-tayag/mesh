@@ -13,6 +13,18 @@ Important meeting context is often scattered across notes, chat messages, and in
 - Paste a transcript and generate a structured context map.
 - Try the Live view for spoken updates and a generated recap.
 
+## Architecture
+
+```mermaid
+flowchart LR
+    A[Transcript or live updates] --> B[Structured meeting context]
+    B --> C[Summary, decisions, and actions]
+    B --> D[Diagram and context graph]
+    B --> E[Searchable meeting memory]
+    F[AI services] -. optional .-> B
+    G[Local fallbacks] --> B
+```
+
 ## Run locally
 
 No package installation is required.
