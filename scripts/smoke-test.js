@@ -85,9 +85,29 @@ function testGeminiNormalization() {
   assert.equal(meeting.entityEdges[0].relation, "owns");
 }
 
+function testFallbackActionOwnerMetadata() {
+  const meeting = buildFallbackMeeting(
+    "Launch Review",
+    "Maya: Action item: Draft launch note. Owner: Priya. Due: Friday."
+  );
+
+  assert.equal(meeting.actions.length, 1);
+  assert.equal(meeting.actions[0].title, "Draft launch note");
+  assert.equal(meeting.actions[0].ownerName, "Priya");
+  assert.equal(meeting.actions[0].dueDateText, "Friday");
+  assert.ok(meeting.people.some((person) => person.name === "Priya"));
+  assert.ok(
+    meeting.edges.some((edge) => {
+      const owner = meeting.people.find((person) => person.name === "Priya");
+      return owner && edge.sourceId === owner.id && edge.targetId === meeting.actions[0].id && edge.relationType === "owns";
+    })
+  );
+}
+
 testJsonParsing();
 testFallbackExtraction();
 testFallbackQuestionsAndBlockersHandleLowercaseAndWordBoundaries();
 testGeminiNormalization();
+testFallbackActionOwnerMetadata();
 
 console.log("Smoke tests passed");
